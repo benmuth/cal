@@ -4,7 +4,7 @@ const vxfw = vaxis.vxfw;
 const zeit = @import("zeit");
 
 const Model = struct {
-    date: zeit.Date,
+    current_time: zeit.Time,
 
     pub fn widget(self: *Model) vxfw.Widget {
         return .{
@@ -33,7 +33,7 @@ const Model = struct {
 
         const max_size = ctx.max.size();
 
-        const date_text = try std.fmt.allocPrint(ctx.arena, "{d} {s} {d}", .{ self.date.day, @tagName(self.date.month), self.date.year });
+        const date_text = try std.fmt.allocPrint(ctx.arena, "{d} {s} {d}", .{ self.current_time.day, @tagName(self.current_time.month), self.current_time.year });
         const text: vxfw.Text = .{ .text = date_text };
 
         const text_child: vxfw.SubSurface = .{
@@ -57,8 +57,9 @@ pub fn main() !void {
     var stdout_buffer: [1024]u8 = undefined;
     var stdout_writer = std.fs.File.stdout().writer(&stdout_buffer);
     var stdout = &stdout_writer.interface;
-    try stdout.print("Hello world", .{});
-    try stdout.flush();
+    defer {
+        stdout.flush() catch @panic("Failed to flush!");
+    }
 
     var dba = std.heap.DebugAllocator(.{}).init;
     const allocator = dba.allocator();
@@ -74,8 +75,12 @@ pub fn main() !void {
     const model = try allocator.create(Model);
     defer allocator.destroy(model);
 
+    const timezone = try zeit.loadTimeZone(allocator, .@"America/Chicago", null);
+    defer timezone.deinit();
+
+    const current_time = try zeit.instant(.{ .timezone = &timezone });
     model.* = .{
-        .date = zeit.civilFromDays(0),
+        .current_time = current_time.time(),
     };
 
     try app.run(model.widget(), .{});
